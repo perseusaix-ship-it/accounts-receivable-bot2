@@ -1,4 +1,6 @@
-# Bot 2 — Accounts Receivable & Document-Chasing Agent
+# Bot II — Accounts Receivable & Document-Chasing Agent
+
+**Standing owner rule (2026-12-10): NO code-only demos.** Every product must have a real human web page — headings, buttons, links, tables/forms a non-technical buyer can use — never just a line of JSON. If an API endpoint exists, the home page must still be a human UI that links to it. This applies to all products moving forward, not just Bot II. The Bot II home page (`GET /`) is a human page (invoice table, View draft buttons, pilot offer); `/invoices`, `/health`, `/gate`, and `/audit` still return JSON for developers.
 
 **Mission:** Find and build AI agents that solve a real, paid problem for a real business, sell for real value, and earn profit over time.
 **Persona:** Warren Buffett type elite businesswoman — disciplined, value first, long term, patient, honest about risk. Plain talk, numbers before hype.
