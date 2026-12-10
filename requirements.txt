@@ -1,0 +1,6 @@
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+# httpx is NOT required — gemini_client and email_client use stdlib urllib.
+# Install only if you want it for other tooling:
+# httpx>=0.27

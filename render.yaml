@@ -1,0 +1,20 @@
+# Render Blueprint — Bot 2, Free plan only. No card required.
+# Deploy: push this folder to GitHub, then in Render Dashboard:
+#   New -> Blueprint -> connect the repo -> Apply.
+# Or: New -> Web Service -> connect repo -> Render reads this file.
+services:
+  - type: web
+    name: accounts-receivable-bot2
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
