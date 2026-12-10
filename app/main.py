@@ -27,7 +27,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+import html as _html
 
 from . import email_client, gemini_client
 
@@ -185,18 +187,145 @@ class SendIn(BaseModel):
 
 # ---------------------------------------------------------------- routes
 
-@app.get("/")
+# ---------------------------------------------------------------- human UI
+# Standing owner rule (2026-12-10): NO code-only demos. Every product must
+# have a real human web page — headings, buttons, links, tables a
+# non-technical buyer can use — never just a line of JSON. The API endpoints
+# below still return JSON; the home page is a human UI that links to them.
+
+_CSS = """
+body{margin:0;background:#0b0f14;color:#e5e7eb;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:32px 20px 48px}
+.brand{letter-spacing:.18em;font-size:12px;color:#c9a227;text-transform:uppercase}
+h1{font-size:32px;margin:8px 0 4px}
+.sub{color:#9ca3af;font-size:17px;margin:0 0 24px}
+.card{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:20px;margin:0 0 20px}
+.card h2{margin:0 0 8px;font-size:18px}
+.card p{color:#d1d5db;line-height:1.55;margin:6px 0}
+.pilot{border-color:#c9a227}
+.pilot strong{color:#c9a227}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px 8px;border-bottom:1px solid #1f2937;text-align:left;vertical-align:top}
+th{color:#9ca3af;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+tr.held{background:#1f1300}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.badge.held{background:#7c2d12;color:#fed7aa}
+.badge.ok{background:#14532d;color:#bbf7d0}
+a{color:#7dd3fc}
+.btn{display:inline-block;background:#c9a227;color:#111827;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:8px;margin-top:4px}
+.btn.ghost{background:transparent;color:#7dd3fc;border:1px solid #374151}
+.note{color:#9ca3af;font-size:14px}
+pre{white-space:pre-wrap;background:#0b0f14;border:1px solid #1f2937;border-radius:8px;padding:16px;line-height:1.5}
+footer{color:#6b7280;font-size:13px;margin-top:24px}
+"""
+
+
+def _page(title: str, body: str) -> HTMLResponse:
+    return HTMLResponse(
+        f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        f"<title>{_html.escape(title)}</title><style>{_CSS}</style></head>"
+        f"<body><div class='wrap'>{body}</div></body></html>"
+    )
+
+
+@app.get("/", response_class=HTMLResponse)
 def root():
-    return {
-        "bot": "accounts-receivable",
-        "name": "Bot 2 — Accounts Receivable, draft-and-approve",
-        "cost": "$0/month, free tiers only",
-        "docs": "/docs",
-        "health": "/health",
-        "invoices": "/invoices",
-        "gate": "/gate",
-        "audit": "/audit",
-    }
+    rows = ""
+    for e in (_enrich(i) for i in _load_invoices()):
+        held = bool(e["needs_human_approval"])
+        missing = []
+        if e["missing_po"]:
+            missing.append("Missing PO")
+        if e["missing_attachment"]:
+            missing.append("Missing attachment")
+        badge = (
+            "<span class='badge held'>Held — needs approval</span>"
+            if held
+            else "<span class='badge ok'>Draft ready</span>"
+        )
+        rows += (
+            f"<tr class='{'held' if held else ''}'>"
+            f"<td><strong>{_html.escape(e['invoice_id'])}</strong></td>"
+            f"<td>{_html.escape(e['customer_name'])}</td>"
+            f"<td>${e['amount']:,.2f}</td>"
+            f"<td>{e['days_overdue']} days</td>"
+            f"<td>{_html.escape(e['bucket'])}</td>"
+            f"<td>{_html.escape(', '.join(missing) if missing else 'None')}</td>"
+            f"<td>{_html.escape(e['status'])}</td>"
+            f"<td>{badge}<br><a href='/view/{_html.escape(e['invoice_id'])}'>View draft</a></td>"
+            f"</tr>"
+        )
+    body = """
+<div class="brand">PerseusAix System</div>
+<h1>Bot II — Accounts Receivable</h1>
+<p class="sub">Receivables Recovery &middot; Draft-and-approve &middot; $0/month to run</p>
+<div class="card">
+<h2>What this does, in plain words</h2>
+<p>Bot II checks your unpaid invoices, finds the ones missing a PO number or a delivery document, and writes a polite follow-up draft for each one — at 15, 30, and 45 days overdue.</p>
+<p><strong>A human approves every send. Nothing is sent on its own.</strong> VIP customers, invoices of $10,000 or more, and any disputed invoice are held for approval — always.</p>
+<p class="note">This is a live demo with sample data only. No real customer data is shown here.</p>
+</div>
+<div class="card">
+<h2>Two invoices need a human first</h2>
+<p><strong>INV-1003 — Meridian Distribution, $18,400, 51 days overdue, VIP.</strong> Held for approval. It is missing its delivery attachment.</p>
+<p><strong>INV-1005 — Northstar Staffing Group, $5,200, 40 days overdue, disputed.</strong> Held for approval.</p>
+<p>Click <strong>View draft</strong> on any invoice below to read the exact follow-up it would send. Sending stays blocked until a human approves it.</p>
+</div>
+<div class="card">
+<h2>Sample invoices</h2>
+<table>
+<tr><th>Invoice</th><th>Customer</th><th>Amount</th><th>Overdue</th><th>Bucket</th><th>Missing</th><th>Status</th><th>Approval</th></tr>
+""" + rows + """
+</table>
+<p class="note">Amounts, dates, and days overdue are calculated in code from the invoice list. No AI ever calculates a balance or a due date.</p>
+</div>
+<div class="card pilot">
+<h2>30-day pilot — $1,000 flat</h2>
+<p>If Bot II does not unlock at least <strong>$3,000</strong> in overdue cash in 30 days, the $1,000 is refunded in full. Run-rate is $0/month on free tiers.</p>
+<p><a class="btn" href="https://buy.stripe.com/9B67sE7wJaIZ2zz4ivdnW00">Pay $1,000 pilot</a></p>
+</div>
+<div class="card">
+<h2>For developers</h2>
+<p><a href="/docs">API docs</a> &middot; <a href="/health">Health</a> &middot; <a href="/invoices">Invoices (JSON)</a> &middot; <a href="/gate">Held for approval (JSON)</a> &middot; <a href="/audit">Audit log (JSON)</a></p>
+<p class="note">The links above are the raw data behind this page. The page itself is the demo — you never need to read the raw data.</p>
+</div>
+<footer>Bot II — Accounts Receivable, PerseusAix System. Draft-and-approve only. Sample data.</footer>
+"""
+    return _page("Bot II — Accounts Receivable | PerseusAix System", body)
+
+
+@app.get("/view/{invoice_id}", response_class=HTMLResponse)
+def view_draft(invoice_id: str):
+    for inv in _load_invoices():
+        if inv["invoice_id"] == invoice_id:
+            e = _enrich(inv)
+            subject, text = _draft_text(inv)
+            held = bool(e["needs_human_approval"])
+            status = "PENDING_APPROVAL — held for a human" if held else "DRAFT_READY"
+            body = f"""
+<div class="brand">PerseusAix System</div>
+<h1>Draft — {_html.escape(invoice_id)}</h1>
+<p class="sub">{_html.escape(e['customer_name'])} &middot; ${e['amount']:,.2f} &middot; {e['days_overdue']} days overdue &middot; {_html.escape(e['bucket'])}</p>
+<div class="card">
+<h2>Status: {_html.escape(status)}</h2>
+<p>{'This invoice is held. A human must approve it before anything can be sent. Sending is blocked until approval.' if held else 'This draft is ready. A human still approves it before it is sent — nothing is sent on its own.'}</p>
+<p class="note">Gate reason: {_html.escape(e['gate_reason'] or 'none')} &middot; Missing PO: {'yes' if e['missing_po'] else 'no'} &middot; Missing attachment: {'yes' if e['missing_attachment'] else 'no'}</p>
+</div>
+<div class="card">
+<h2>Subject</h2>
+<p>{_html.escape(subject)}</p>
+<h2>Draft email</h2>
+<pre>{_html.escape(text)}</pre>
+</div>
+<div class="card">
+<h2>Sending</h2>
+<p><strong>Send is blocked until this draft is approved.</strong> Approve it first, then send — and only a human can do that step.</p>
+<p><a class="btn ghost" href="/">Back to all invoices</a></p>
+</div>
+"""
+            return _page(f"Draft {invoice_id} — Bot II | PerseusAix System", body)
+    raise HTTPException(404, "invoice not found")
 
 
 @app.get("/health")
