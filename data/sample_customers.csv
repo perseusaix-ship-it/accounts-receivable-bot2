@@ -1,0 +1,5 @@
+customer_id,customer_name,vip,contact_email
+CUST-01,Acme Wholesale Inc,false,ap@acme.example.com
+CUST-02,Bright Build Supply,false,ap@brightbuild.example.com
+CUST-03,Meridian Distribution Ltd,true,ap@meridian.example.com
+CUST-04,Northstar Staffing Group,false,ap@northstar.example.com
